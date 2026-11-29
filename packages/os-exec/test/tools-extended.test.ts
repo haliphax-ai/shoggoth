@@ -103,6 +103,33 @@ describe("toolReadExtended", () => {
       assert.equal(r.kind, "single");
       assert.equal((r as ReadSingleResult).content, "line2\nline3");
     });
+
+    it("limit 0 returns empty content", async () => {
+      const r = await toolReadExtended(ws, { path: "hello.txt", limit: 0 }, creds);
+      assert.equal(r.kind, "single");
+      assert.equal((r as ReadSingleResult).content, "");
+    });
+
+    it("offset 0 throws an error", async () => {
+      await assert.rejects(
+        () => toolReadExtended(ws, { path: "hello.txt", offset: 0 }, creds),
+        /offset.*must be >= 1/,
+      );
+    });
+
+    it("negative offset throws an error", async () => {
+      await assert.rejects(
+        () => toolReadExtended(ws, { path: "hello.txt", offset: -1 }, creds),
+        /offset.*must be >= 1/,
+      );
+    });
+
+    it("negative limit throws an error", async () => {
+      await assert.rejects(
+        () => toolReadExtended(ws, { path: "hello.txt", limit: -2 }, creds),
+        /limit.*must be >= 0/,
+      );
+    });
   });
 
   // -----------------------------------------------------------------------
@@ -194,6 +221,20 @@ describe("toolReadExtended", () => {
       // src/* matches a.ts, b.ts, c.js — sorted; cap keeps only the first two.
       assert.deepEqual(Object.keys(multi.files), ["src/a.ts", "src/b.ts"]);
       assert.ok(multi.notices?.some((n) => n.includes("capped")));
+    });
+
+    it("maxFiles 0 throws an error", async () => {
+      await assert.rejects(
+        () => toolReadExtended(ws, { paths: ["src/*"], maxFiles: 0 }, creds),
+        /maxFiles.*must be >= 1/,
+      );
+    });
+
+    it("negative maxFiles throws an error", async () => {
+      await assert.rejects(
+        () => toolReadExtended(ws, { paths: ["src/*"], maxFiles: -1 }, creds),
+        /maxFiles.*must be >= 1/,
+      );
     });
 
     it("returns empty files with notice when glob matches nothing", async () => {

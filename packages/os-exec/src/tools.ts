@@ -33,15 +33,15 @@ export interface ReadExtendedOptions {
   path?: string;
   /** Multiple file paths or glob patterns (mutually exclusive with `path`). */
   paths?: string[];
-  /** Safety cap on total files returned when using `paths`. Default 20. */
+  /** Safety cap on total files returned when using `paths`. Default 20. Must be >= 1. */
   maxFiles?: number;
   /** First line to include, 1-indexed inclusive. Mutually exclusive with `offset`. */
   fromLine?: number;
   /** Last line to include, 1-indexed inclusive. Mutually exclusive with `limit`. `null`/`undefined` means EOF. */
   toLine?: number;
-  /** Starting line (1-indexed). Existing parameter — mutually exclusive with `fromLine`. */
+  /** Starting line (1-indexed). Existing parameter — mutually exclusive with `fromLine`. Must be >= 1. */
   offset?: number;
-  /** Max number of lines to read. Existing parameter — mutually exclusive with `toLine`. */
+  /** Max number of lines to read. Existing parameter — mutually exclusive with `toLine`. Must be >= 0. */
   limit?: number;
   /** When true, return metadata only — no file content. */
   stat?: boolean;
@@ -836,6 +836,22 @@ function validateReadOptions(opts: ReadExtendedOptions): void {
   }
   if (opts.toLine !== undefined && opts.toLine < 1) {
     throw new Error("`toLine` must be >= 1.");
+  }
+
+  // offset/limit bounds — offset is 1-indexed (offset 0 would silently behave
+  // like 1 in sliceLines) and limit must not be negative (limit 0 yields empty
+  // content, which is legal but only when explicitly requested).
+  if (opts.offset !== undefined && opts.offset < 1) {
+    throw new Error("`offset` must be >= 1.");
+  }
+  if (opts.limit !== undefined && opts.limit < 0) {
+    throw new Error("`limit` must be >= 0.");
+  }
+
+  // maxFiles bounds — 0 or negative would make resolvePathList's cap check
+  // (`results.length >= maxFiles`) unreachable, effectively disabling the cap.
+  if (opts.maxFiles !== undefined && opts.maxFiles < 1) {
+    throw new Error("`maxFiles` must be >= 1.");
   }
 }
 
