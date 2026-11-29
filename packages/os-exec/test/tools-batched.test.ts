@@ -29,6 +29,7 @@ async function runBatchScript(
   script: string,
   entries: unknown,
   stdin?: string,
+  extraEnv?: Record<string, string>,
 ): Promise<{ exitCode: number | null; stdout: string; stderr: string }> {
   const r = await runAsUser({
     file: process.execPath,
@@ -37,7 +38,10 @@ async function runBatchScript(
     uid: creds.uid,
     gid: creds.gid,
     stdin: stdin ?? JSON.stringify(entries),
-    env: { SHOGGOTH_TOOL_STAT_LINE_LIMIT: String(10 * 1024 * 1024) },
+    env: {
+      SHOGGOTH_TOOL_STAT_LINE_LIMIT: String(10 * 1024 * 1024),
+      ...extraEnv,
+    },
     timeout: 120,
   });
   return { exitCode: r.exitCode, stdout: r.stdout, stderr: r.stderr };
@@ -106,6 +110,45 @@ describe("batched read/stat child scripts", () => {
     });
   });
 
+  describe("stat.ts", () => {
+    it("honors a valid SHOGGOTH_TOOL_STAT_LINE_LIMIT override", async () => {
+      const r = await runAsUser({
+        file: process.execPath,
+        args: ["--import", tsxLoader, join(scriptsDir, "stat.ts")],
+        cwd: tmpdir(),
+        uid: creds.uid,
+        gid: creds.gid,
+        env: {
+          SHOGGOTH_TOOL_STAT_PATH: join(ws, "hello.txt"),
+          SHOGGOTH_TOOL_STAT_LINE_LIMIT: String(60 * 1024 * 1024),
+        },
+        timeout: 120,
+      });
+      assert.equal(r.exitCode, 0);
+      const out = JSON.parse(r.stdout) as { lines: number };
+      assert.equal(out.lines, 5);
+    });
+
+    it("falls back to the default cap on an invalid override", async () => {
+      writeFileSync(join(ws, "src/c.js"), "const c = 3;\n");
+      const r = await runAsUser({
+        file: process.execPath,
+        args: ["--import", tsxLoader, join(scriptsDir, "stat.ts")],
+        cwd: tmpdir(),
+        uid: creds.uid,
+        gid: creds.gid,
+        env: {
+          SHOGGOTH_TOOL_STAT_PATH: join(ws, "src/c.js"),
+          SHOGGOTH_TOOL_STAT_LINE_LIMIT: "not-a-number",
+        },
+        timeout: 120,
+      });
+      assert.equal(r.exitCode, 0);
+      const out = JSON.parse(r.stdout) as { lines: number };
+      assert.equal(out.lines, 1);
+    });
+  });
+
   describe("stat-many.ts", () => {
     it("returns stat JSON for each path in order", async () => {
       const r = await runBatchScript("stat-many.ts", [
@@ -134,6 +177,30 @@ describe("batched read/stat child scripts", () => {
       assert.equal(r.exitCode, 1);
       assert.match(r.stderr, /JSON/i);
       assert.equal(r.stdout, "");
+    });
+
+    it("honors a valid SHOGGOTH_TOOL_STAT_LINE_LIMIT override", async () => {
+      const r = await runBatchScript(
+        "stat-many.ts",
+        [{ path: "hello.txt", absPath: join(ws, "hello.txt") }],
+        undefined,
+        { SHOGGOTH_TOOL_STAT_LINE_LIMIT: String(60 * 1024 * 1024) },
+      );
+      assert.equal(r.exitCode, 0);
+      const results = JSON.parse(r.stdout) as { lines: number }[];
+      assert.equal(results[0]!.lines, 5);
+    });
+
+    it("falls back to the default cap on an invalid override", async () => {
+      const r = await runBatchScript(
+        "stat-many.ts",
+        [{ path: "hello.txt", absPath: join(ws, "hello.txt") }],
+        undefined,
+        { SHOGGOTH_TOOL_STAT_LINE_LIMIT: "0" },
+      );
+      assert.equal(r.exitCode, 0);
+      const results = JSON.parse(r.stdout) as { lines: number }[];
+      assert.equal(results[0]!.lines, 5);
     });
   });
 });
