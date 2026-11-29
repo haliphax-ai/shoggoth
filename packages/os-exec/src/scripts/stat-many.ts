@@ -22,7 +22,7 @@ function isBatchRequest(v: unknown): v is BatchRequest {
 function lineCountLimit(): number {
   const raw = process.env.SHOGGOTH_TOOL_STAT_LINE_LIMIT;
   const parsed = raw === undefined ? Number.NaN : Number(raw);
-  return Number.isFinite(parsed) ? parsed : 10 * 1024 * 1024;
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 10 * 1024 * 1024;
 }
 
 function statOne(absPath: string): Record<string, unknown> {
